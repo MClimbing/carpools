@@ -580,6 +580,10 @@ function moveSelectHtml(rider, cars, currentCarEmail){
   currentCarEmail = currentCarEmail || '';
   const options = [`<option value="" ${!currentCarEmail ? 'selected':''}>No preference</option>`]
     .concat(cars.filter(c=>c.email===currentCarEmail || Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${c.email===currentCarEmail ? (rider.driverChoice===currentCarEmail ? '\uD83D\uDCCC ' : 'Auto \u00B7 ') : ''}${escapeHtml(c.name)}</option>`));
+  if(currentCarEmail && rider.driverChoice!==currentCarEmail){
+    const selIdx = options.findIndex(o=>o.includes(`value="${escapeAttr(currentCarEmail)}" selected`));
+    if(selIdx>=0) options.splice(selIdx+1, 0, `<option value="${escapeAttr(currentCarEmail)}">\uD83D\uDCCC Pin to this car</option>`);
+  }
   return `<select class="move-select" data-move-day="${rider.day}" data-move-loc="${rider.location}" data-move-rider="${escapeAttr(rider.email)}" data-move-from="${escapeAttr(currentCarEmail)}">${options.join('')}</select>`;
 }
 
@@ -1067,7 +1071,7 @@ function renderEventView(){
       <div class="loc-subheading">${loc.subheading}${activeEvent.pickupTime ? ` — Car leaves at ${formatTime12h(activeEvent.pickupTime)}` : ''}</div>
       ${gaugeHtml}
       ${signupHtml}
-      <div class="section-label">Drivers${me.isAdmin ? ' <span style="text-transform:none;letter-spacing:0;font-weight:400;opacity:.75;">— dropdown: 📌 = requested this car · Auto = placed automatically</span>' : ''}</div>
+      <div class="section-label">Drivers</div>
       ${carsHtml}
       ${waitingHtml}
     `;
@@ -1234,6 +1238,10 @@ function eventMoveSelectHtml(rider, cars, currentCarEmail){
   currentCarEmail = currentCarEmail || '';
   const options = [`<option value="" ${!currentCarEmail ? 'selected':''}>No preference</option>`]
     .concat(cars.filter(c=>c.email===currentCarEmail || Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${c.email===currentCarEmail ? (rider.driverChoice===currentCarEmail ? '\uD83D\uDCCC ' : 'Auto \u00B7 ') : ''}${escapeHtml(c.name)}</option>`));
+  if(currentCarEmail && rider.driverChoice!==currentCarEmail){
+    const selIdx = options.findIndex(o=>o.includes(`value="${escapeAttr(currentCarEmail)}" selected`));
+    if(selIdx>=0) options.splice(selIdx+1, 0, `<option value="${escapeAttr(currentCarEmail)}">\uD83D\uDCCC Pin to this car</option>`);
+  }
   return `<select class="move-select event-move-select" data-move-loc="${rider.location}" data-move-rider="${escapeAttr(rider.email)}" data-move-from="${escapeAttr(currentCarEmail)}">${options.join('')}</select>`;
 }
 
@@ -2679,7 +2687,7 @@ function render(){
       <div class="loc-subheading">${loc.subheading}${pickupTime ? ` — Car leaves at ${formatTime12h(pickupTime)}` : ''}</div>
       ${gaugeHtml}
       ${signupHtml}
-      <div class="section-label">Drivers${me.isAdmin ? ' <span style="text-transform:none;letter-spacing:0;font-weight:400;opacity:.75;">— dropdown: 📌 = requested this car · Auto = placed automatically</span>' : ''}</div>
+      <div class="section-label">Drivers</div>
       ${carsHtml}
       ${waitingHtml}
     `;
