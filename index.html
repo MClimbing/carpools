@@ -579,7 +579,7 @@ function canRemove(entryEmail){ return me && (entryEmail === me.email || me.isAd
 function moveSelectHtml(rider, cars, currentCarEmail){
   currentCarEmail = currentCarEmail || '';
   const options = [`<option value="" ${!currentCarEmail ? 'selected':''}>No preference</option>`]
-    .concat(cars.map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${escapeHtml(c.name)}</option>`));
+    .concat(cars.filter(c=>c.email===currentCarEmail || Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${escapeHtml(c.name)}</option>`));
   return `<select class="move-select" data-move-day="${rider.day}" data-move-loc="${rider.location}" data-move-rider="${escapeAttr(rider.email)}" data-move-from="${escapeAttr(currentCarEmail)}">${options.join('')}</select>`;
 }
 
@@ -914,7 +914,7 @@ function renderEventView(){
         for(let i=0;i<trulyOpen;i++) ridersHtml += `<div class="rider-chip open">open seat</div>`;
         const adminEditKey = 'ev|' + viewingEvent + '|' + car.location + '|' + car.email;
         const otherDriverOptions = LOCATIONS.flatMap(l=>
-          allCarsByLoc[l.key].filter(c=>c.email!==car.email).map(c=>({...c, locLabel: l.label}))
+          allCarsByLoc[l.key].filter(c=>c.email!==car.email && Number(c.seats)>0).map(c=>({...c, locLabel: l.label}))
         );
         carsHtml += `
           <div class="car-card">
@@ -938,7 +938,7 @@ function renderEventView(){
             ${adminEditingDriver.has(adminEditKey) ? `
             <div class="add-row">
               <select class="seats-input" data-admin-edit-seats-input="${adminEditKey}">
-                ${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===seats?'selected':''}>${n} seat${n===1?'':'s'}</option>`).join('')}
+                ${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===seats?'selected':''}>${n} seat${n===1?'':'s'}</option>`).join('')}
               </select>
             </div>
             <div class="add-row">
@@ -990,7 +990,7 @@ function renderEventView(){
         editingSeats.has(eventEditKey) ? `
           <div class="add-row">
             <select class="seats-input" data-event-edit-seats-input="${eventEditKey}">
-              ${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===Number(myDriverEntry.seats)?'selected':''}>${n} seat${n===1?'':'s'}</option>`).join('')}
+              ${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===Number(myDriverEntry.seats)?'selected':''}>${n} seat${n===1?'':'s'}</option>`).join('')}
             </select>
           </div>
           <div class="add-row">
@@ -1011,7 +1011,7 @@ function renderEventView(){
           <div class="add-row">
             <select class="seats-input" data-event-driver-seats="${loc.key}">
               <option value="" disabled selected>Seats</option>
-              ${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}">${n} seat${n===1?'':'s'}</option>`).join('')}
+              ${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}">${n} seat${n===1?'':'s'}</option>`).join('')}
             </select>
           </div>
           <div class="add-row">
@@ -1047,7 +1047,7 @@ function renderEventView(){
           <div class="add-row">
             <select class="seats-input" data-event-driver-pick="${loc.key}">
               <option value="">No preference (auto-assign)</option>
-              ${cars.map(c=>`<option value="${escapeAttr(c.email)}">${escapeHtml(c.name)} — ${c.assigned.length}/${c.seats}${c.assigned.length>=c.seats ? ' (full)':''}${(Number(c.reservedSeats)||0) > 0 ? ' — has a reserved seat' : ''}</option>`).join('')}
+              ${cars.filter(c=>Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}">${escapeHtml(c.name)} — ${c.assigned.length}/${c.seats}${c.assigned.length>=c.seats ? ' (full)':''}${(Number(c.reservedSeats)||0) > 0 ? ' — has a reserved seat' : ''}</option>`).join('')}
             </select>
           </div>` : ''}
           <div class="add-row">
@@ -1066,10 +1066,10 @@ function renderEventView(){
       </div>
       <div class="loc-subheading">${loc.subheading}${activeEvent.pickupTime ? ` — Car leaves at ${formatTime12h(activeEvent.pickupTime)}` : ''}</div>
       ${gaugeHtml}
+      ${signupHtml}
       <div class="section-label">Drivers</div>
       ${carsHtml}
       ${waitingHtml}
-      ${signupHtml}
     `;
     wrap.appendChild(panel);
   });
@@ -1088,7 +1088,7 @@ function renderEventView(){
       const btn = wrap.querySelector(`[data-event-add-driver="${sel.dataset.eventDriverSeats}"]`);
       if(!btn) return;
       const val = parseInt(sel.value, 10);
-      const ok = val >= 1 && val <= 8;
+      const ok = val >= 0 && val <= 8;
       btn.disabled = !ok;
       btn.style.opacity = ok ? '1' : '0.5';
       btn.style.cursor = ok ? 'pointer' : 'not-allowed';
@@ -1131,7 +1131,7 @@ function renderEventView(){
       const editKey = el.dataset.eventEditKey;
       const sel = document.querySelector(`[data-event-edit-seats-input="${editKey}"]`);
       const seats = parseInt(sel.value, 10);
-      if(!seats || seats < 1 || seats > 8){ throw new Error('Choose a number of seats (1-8).'); }
+      if(isNaN(seats) || seats < 0 || seats > 8){ throw new Error('Choose a number of seats (0-8).'); }
       const noteInput = document.querySelector(`[data-event-edit-note-input="${editKey}"]`);
       const notes = noteInput ? noteInput.value.trim() : '';
       await callServer('addEventSignup', [viewingEvent, loc, 'driver', seats, '', notes]);
@@ -1158,7 +1158,7 @@ function renderEventView(){
       const driverEmail = el.dataset.adminSaveEmail;
       const sel = document.querySelector(`[data-admin-edit-seats-input="${editKey}"]`);
       const seats = parseInt(sel.value, 10);
-      if(!seats || seats < 1 || seats > 8){ throw new Error('Choose a number of seats (1-8).'); }
+      if(isNaN(seats) || seats < 0 || seats > 8){ throw new Error('Choose a number of seats (0-8).'); }
       const noteInput = document.querySelector(`[data-admin-edit-note-input="${editKey}"]`);
       const notes = noteInput ? noteInput.value.trim() : '';
       await callServer('adminEditEventDriverSeats', [viewingEvent, loc, driverEmail, seats, notes]);
@@ -1233,7 +1233,7 @@ function renderEventView(){
 function eventMoveSelectHtml(rider, cars, currentCarEmail){
   currentCarEmail = currentCarEmail || '';
   const options = [`<option value="" ${!currentCarEmail ? 'selected':''}>No preference</option>`]
-    .concat(cars.map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${escapeHtml(c.name)}</option>`));
+    .concat(cars.filter(c=>c.email===currentCarEmail || Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${escapeHtml(c.name)}</option>`));
   return `<select class="move-select event-move-select" data-move-loc="${rider.location}" data-move-rider="${escapeAttr(rider.email)}" data-move-from="${escapeAttr(currentCarEmail)}">${options.join('')}</select>`;
 }
 
@@ -1407,7 +1407,7 @@ function renderAdminPanel(){
       <div class="admin-add" id="addEventRosterDriverRow">
         <select id="addEventRosterSeats">
           <option value="" disabled selected>Seats</option>
-          ${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}">${n} seat${n===1?'':'s'}</option>`).join('')}
+          ${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}">${n} seat${n===1?'':'s'}</option>`).join('')}
         </select>
         <input type="text" id="addEventRosterCar" maxlength="100" placeholder="Car (optional)" />
       </div>
@@ -1537,7 +1537,7 @@ function renderAdminPanel(){
       <div class="admin-add" id="addRosterDriverRow">
         <select id="addRosterSeats">
           <option value="" disabled selected>Seats</option>
-          ${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}">${n} seat${n===1?'':'s'}</option>`).join('')}
+          ${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}">${n} seat${n===1?'':'s'}</option>`).join('')}
         </select>
         <input type="text" id="addRosterCar" maxlength="100" placeholder="Car (optional)" />
       </div>
@@ -2074,7 +2074,7 @@ function renderAdminPanel(){
     const driversHere = rows.filter(r=>r.day===day && r.location===location && r.role==='driver');
     const prevVal = sel.value;
     sel.innerHTML = '<option value="">No preference (auto-assign)</option>' +
-      driversHere.map(d=>`<option value="${escapeAttr(d.email)}">${escapeHtml(d.name)} — ${d.seats} seat${Number(d.seats)===1?'':'s'}</option>`).join('');
+      driversHere.filter(d=>Number(d.seats)>0).map(d=>`<option value="${escapeAttr(d.email)}">${escapeHtml(d.name)} — ${d.seats} seat${Number(d.seats)===1?'':'s'}</option>`).join('');
     if(driversHere.some(d=>d.email===prevVal)) sel.value = prevVal;
   }
   if(addRosterRoleSelect){
@@ -2140,9 +2140,9 @@ function renderAdminPanel(){
       if(!targetEmail.endsWith('@umich.edu')){ alert('Enter a @umich.edu email.'); return; }
       if(!nameIsValid(name)){ alert('Enter their full name (first and last).'); return; }
       if(!phoneIsValid(phone)){ alert('Enter a valid 10-digit phone number.'); return; }
-      if(role === 'driver' && !seats){ alert('Pick a number of seats.'); return; }
+      if(role === 'driver' && seats === ''){ alert('Pick a number of seats.'); return; }
       withBusy(this, 'Adding…', async ()=>{
-        await callServer('adminAddSignup', [targetEmail, name, phone, car, day, location, role, seats || null, driverChoice, notes]);
+        await callServer('adminAddSignup', [targetEmail, name, phone, car, day, location, role, seats === '' ? null : seats, driverChoice, notes]);
         document.getElementById('addRosterEmail').value = '';
         document.getElementById('addRosterName').value = '';
         document.getElementById('addRosterPhone').value = '';
@@ -2252,7 +2252,7 @@ function renderAdminPanel(){
     const driversHere = eventRows.filter(r=>r.location===location && r.role==='driver');
     const prevVal = sel.value;
     sel.innerHTML = '<option value="">No preference (auto-assign)</option>' +
-      driversHere.map(d=>`<option value="${escapeAttr(d.email)}">${escapeHtml(d.name)} — ${d.seats} seat${Number(d.seats)===1?'':'s'}</option>`).join('');
+      driversHere.filter(d=>Number(d.seats)>0).map(d=>`<option value="${escapeAttr(d.email)}">${escapeHtml(d.name)} — ${d.seats} seat${Number(d.seats)===1?'':'s'}</option>`).join('');
     if(driversHere.some(d=>d.email===prevVal)) sel.value = prevVal;
   }
   if(addEventRosterRoleSelect){
@@ -2311,9 +2311,9 @@ function renderAdminPanel(){
       if(!targetEmail.endsWith('@umich.edu')){ alert('Enter a @umich.edu email.'); return; }
       if(!nameIsValid(name)){ alert('Enter their full name (first and last).'); return; }
       if(!phoneIsValid(phone)){ alert('Enter a valid 10-digit phone number.'); return; }
-      if(role === 'driver' && !seats){ alert('Pick a number of seats.'); return; }
+      if(role === 'driver' && seats === ''){ alert('Pick a number of seats.'); return; }
       withBusy(this, 'Adding…', async ()=>{
-        await callServer('adminAddEventSignup', [viewingEvent, targetEmail, name, phone, car, location, role, seats || null, driverChoice, notes]);
+        await callServer('adminAddEventSignup', [viewingEvent, targetEmail, name, phone, car, location, role, seats === '' ? null : seats, driverChoice, notes]);
         document.getElementById('addEventRosterEmail').value = '';
         document.getElementById('addEventRosterName').value = '';
         document.getElementById('addEventRosterPhone').value = '';
@@ -2541,7 +2541,7 @@ function render(){
             ${adminEditingDriver.has(adminEditKey) ? `
             <div class="add-row">
               <select class="seats-input" data-admin-edit-seats-input="${adminEditKey}">
-                ${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===seats?'selected':''}>${n} seat${n===1?'':'s'}</option>`).join('')}
+                ${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===seats?'selected':''}>${n} seat${n===1?'':'s'}</option>`).join('')}
               </select>
             </div>
             <div class="add-row">
@@ -2593,7 +2593,7 @@ function render(){
         editingSeats.has(editKey) ? `
           <div class="add-row">
             <select class="seats-input" data-edit-seats-input="${editKey}">
-              ${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===Number(myDriverEntry.seats)?'selected':''}>${n} seat${n===1?'':'s'}</option>`).join('')}
+              ${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${n===Number(myDriverEntry.seats)?'selected':''}>${n} seat${n===1?'':'s'}</option>`).join('')}
             </select>
           </div>
           <div class="add-row">
@@ -2614,7 +2614,7 @@ function render(){
           <div class="add-row">
             <select class="seats-input" data-driver-seats="${loc.key}">
               <option value="" disabled selected>Seats</option>
-              ${[1,2,3,4,5,6,7,8].map(n=>`<option value="${n}">${n} seat${n===1?'':'s'}</option>`).join('')}
+              ${[0,1,2,3,4,5,6,7,8].map(n=>`<option value="${n}">${n} seat${n===1?'':'s'}</option>`).join('')}
             </select>
           </div>
           <div class="add-row">
@@ -2649,7 +2649,7 @@ function render(){
           <div class="add-row">
             <select class="seats-input" data-driver-pick="${loc.key}">
               <option value="">No preference (auto-assign)</option>
-              ${cars.map(c=>`<option value="${escapeAttr(c.email)}">${escapeHtml(c.name)} — ${c.assigned.length}/${c.seats}${c.assigned.length>=c.seats ? ' (full)':''}${(Number(c.reservedSeats)||0) > 0 ? ' — has a reserved seat' : ''}</option>`).join('')}
+              ${cars.filter(c=>Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}">${escapeHtml(c.name)} — ${c.assigned.length}/${c.seats}${c.assigned.length>=c.seats ? ' (full)':''}${(Number(c.reservedSeats)||0) > 0 ? ' — has a reserved seat' : ''}</option>`).join('')}
             </select>
           </div>
           <div class="add-row">
@@ -2678,10 +2678,10 @@ function render(){
       </div>
       <div class="loc-subheading">${loc.subheading}${pickupTime ? ` — Car leaves at ${formatTime12h(pickupTime)}` : ''}</div>
       ${gaugeHtml}
+      ${signupHtml}
       <div class="section-label">Drivers</div>
       ${carsHtml}
       ${waitingHtml}
-      ${signupHtml}
     `;
     wrap.appendChild(panel);
   });
@@ -2700,7 +2700,7 @@ function render(){
       const btn = wrap.querySelector(`[data-add-driver="${sel.dataset.driverSeats}"]`);
       if(!btn) return;
       const val = parseInt(sel.value, 10);
-      const ok = val >= 1 && val <= 8;
+      const ok = val >= 0 && val <= 8;
       btn.disabled = !ok;
       btn.style.opacity = ok ? '1' : '0.5';
       btn.style.cursor = ok ? 'pointer' : 'not-allowed';
@@ -2743,7 +2743,7 @@ function render(){
       const editKey = el.dataset.editKey;
       const sel = document.querySelector(`[data-edit-seats-input="${editKey}"]`);
       const seats = parseInt(sel.value, 10);
-      if(!seats || seats < 1 || seats > 8){ throw new Error('Choose a number of seats (1-8).'); }
+      if(isNaN(seats) || seats < 0 || seats > 8){ throw new Error('Choose a number of seats (0-8).'); }
       const noteInput = document.querySelector(`[data-edit-note-input="${editKey}"]`);
       const notes = noteInput ? noteInput.value.trim() : '';
       await callServer('addSignup', [activeDay, loc, 'driver', seats, '', notes]);
@@ -2771,7 +2771,7 @@ function render(){
       const driverEmail = el.dataset.adminSaveEmail;
       const sel = document.querySelector(`[data-admin-edit-seats-input="${editKey}"]`);
       const seats = parseInt(sel.value, 10);
-      if(!seats || seats < 1 || seats > 8){ throw new Error('Choose a number of seats (1-8).'); }
+      if(isNaN(seats) || seats < 0 || seats > 8){ throw new Error('Choose a number of seats (0-8).'); }
       const noteInput = document.querySelector(`[data-admin-edit-note-input="${editKey}"]`);
       const notes = noteInput ? noteInput.value.trim() : '';
       await callServer('adminEditDriverSeats', [day, loc, driverEmail, seats, notes]);
@@ -2848,7 +2848,7 @@ async function withBusy(triggerEl, busyLabel, fn){
 async function addDriver(loc){
   const seatsInput = document.querySelector(`[data-driver-seats="${loc}"]`);
   const seats = parseInt(seatsInput.value, 10);
-  if(!seats || seats < 1 || seats > 8){ throw new Error('Choose a number of seats (1-8).'); }
+  if(isNaN(seats) || seats < 0 || seats > 8){ throw new Error('Choose a number of seats (0-8).'); }
   const noteInput = document.querySelector(`[data-driver-note="${loc}"]`);
   const notes = noteInput ? noteInput.value.trim() : '';
   await callServer('saveProfile', [me.name, me.phone, me.car]);
@@ -2867,7 +2867,7 @@ async function addRider(loc){
 async function addEventDriver(loc){
   const seatsInput = document.querySelector(`[data-event-driver-seats="${loc}"]`);
   const seats = parseInt(seatsInput.value, 10);
-  if(!seats || seats < 1 || seats > 8){ throw new Error('Choose a number of seats (1-8).'); }
+  if(isNaN(seats) || seats < 0 || seats > 8){ throw new Error('Choose a number of seats (0-8).'); }
   const noteInput = document.querySelector(`[data-event-driver-note="${loc}"]`);
   const notes = noteInput ? noteInput.value.trim() : '';
   await callServer('saveProfile', [me.name, me.phone, me.car]);
