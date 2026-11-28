@@ -579,7 +579,7 @@ function canRemove(entryEmail){ return me && (entryEmail === me.email || me.isAd
 function moveSelectHtml(rider, cars, currentCarEmail){
   currentCarEmail = currentCarEmail || '';
   const options = [`<option value="" ${!currentCarEmail ? 'selected':''}>No preference</option>`]
-    .concat(cars.filter(c=>c.email===currentCarEmail || Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${escapeHtml(c.name)}</option>`));
+    .concat(cars.filter(c=>c.email===currentCarEmail || Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${c.email===currentCarEmail ? (rider.driverChoice===currentCarEmail ? '\uD83D\uDCCC ' : 'Auto \u00B7 ') : ''}${escapeHtml(c.name)}</option>`));
   return `<select class="move-select" data-move-day="${rider.day}" data-move-loc="${rider.location}" data-move-rider="${escapeAttr(rider.email)}" data-move-from="${escapeAttr(currentCarEmail)}">${options.join('')}</select>`;
 }
 
@@ -903,7 +903,7 @@ function renderEventView(){
         let ridersHtml = car.assigned.map(r=>{
           const stopTag = (isHybrid && r.hybridStop) ? `<span class="note-tag" style="color:var(--blue);font-family:'JetBrains Mono',monospace;font-size:10px;" title="Picked up at ${escapeAttr(locationLabel(r.hybridStop))}">📍${escapeHtml(locationLabel(r.hybridStop))}</span>` : '';
           const rOtherLoc = LOCATIONS.find(l=>l.key!==r.location);
-          return `<div class="rider-chip"><span class="rider-name">${escapeHtml(r.name)}</span>${r.phone ? `<span class="phone">${escapeHtml(r.phone)}</span>` : ''}${stopTag}${r.notes ? `<span class="note-tag" title="${escapeAttr(r.notes)}">📝</span>` : ''}${me.isAdmin ? `<span class="switch-campus-x" data-admin-note-event-loc="${r.location}" data-admin-note-email="${r.email}" data-admin-note-name="${escapeAttr(r.name)}" data-admin-note-cur="${escapeAttr(r.notes||'')}" title="${r.notes ? 'Edit note' : 'Add note'}">✎</span>` : ''}${me.isAdmin ? eventMoveSelectHtml(r, cars, car.email) : ''}${canRemove(r.email) ? `<span class="switch-campus-x" data-switch-event-loc="${r.location}" data-switch-event-email="${r.email}" data-switch-event-to="${rOtherLoc.key}" title="Switch to ${rOtherLoc.label}">⇄</span>` : ''}${canRemove(r.email) ? `<span class="remove-x" data-event-remove-loc="${r.location}" data-event-remove-role="${r.role}" data-event-remove-email="${r.email}">×</span>` : ''}</div>`;
+          return `<div class="rider-chip"><span class="rider-name">${escapeHtml(r.name)}</span>${(me.isAdmin && r.driverChoice && r.driverChoice===car.email) ? '<span class="pin-tag" title="Requested this driver">📌</span>' : ''}${r.phone ? `<span class="phone">${escapeHtml(r.phone)}</span>` : ''}${stopTag}${r.notes ? `<span class="note-tag" title="${escapeAttr(r.notes)}">📝</span>` : ''}${me.isAdmin ? `<span class="switch-campus-x" data-admin-note-event-loc="${r.location}" data-admin-note-email="${r.email}" data-admin-note-name="${escapeAttr(r.name)}" data-admin-note-cur="${escapeAttr(r.notes||'')}" title="${r.notes ? 'Edit note' : 'Add note'}">✎</span>` : ''}${me.isAdmin ? eventMoveSelectHtml(r, cars, car.email) : ''}${canRemove(r.email) ? `<span class="switch-campus-x" data-switch-event-loc="${r.location}" data-switch-event-email="${r.email}" data-switch-event-to="${rOtherLoc.key}" title="Switch to ${rOtherLoc.label}">⇄</span>` : ''}${canRemove(r.email) ? `<span class="remove-x" data-event-remove-loc="${r.location}" data-event-remove-role="${r.role}" data-event-remove-email="${r.email}">×</span>` : ''}</div>`;
         }).join('');
         const openSeats = seats - car.assigned.length;
         const reservedOpen = Math.min(Number(car.reservedSeats)||0, openSeats);
@@ -1067,7 +1067,7 @@ function renderEventView(){
       <div class="loc-subheading">${loc.subheading}${activeEvent.pickupTime ? ` — Car leaves at ${formatTime12h(activeEvent.pickupTime)}` : ''}</div>
       ${gaugeHtml}
       ${signupHtml}
-      <div class="section-label">Drivers</div>
+      <div class="section-label">Drivers${me.isAdmin ? ' <span style="text-transform:none;letter-spacing:0;font-weight:400;opacity:.75;">— 📌 = requested this car · Auto = placed automatically</span>' : ''}</div>
       ${carsHtml}
       ${waitingHtml}
     `;
@@ -1233,7 +1233,7 @@ function renderEventView(){
 function eventMoveSelectHtml(rider, cars, currentCarEmail){
   currentCarEmail = currentCarEmail || '';
   const options = [`<option value="" ${!currentCarEmail ? 'selected':''}>No preference</option>`]
-    .concat(cars.filter(c=>c.email===currentCarEmail || Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${escapeHtml(c.name)}</option>`));
+    .concat(cars.filter(c=>c.email===currentCarEmail || Number(c.seats)>0).map(c=>`<option value="${escapeAttr(c.email)}" ${c.email===currentCarEmail ? 'selected':''}>${c.email===currentCarEmail ? (rider.driverChoice===currentCarEmail ? '\uD83D\uDCCC ' : 'Auto \u00B7 ') : ''}${escapeHtml(c.name)}</option>`));
   return `<select class="move-select event-move-select" data-move-loc="${rider.location}" data-move-rider="${escapeAttr(rider.email)}" data-move-from="${escapeAttr(currentCarEmail)}">${options.join('')}</select>`;
 }
 
@@ -2514,7 +2514,7 @@ function render(){
         let ridersHtml = car.assigned.map(r=>{
           const stopTag = (isHybrid && r.hybridStop) ? `<span class="note-tag" style="color:var(--blue);font-family:'JetBrains Mono',monospace;font-size:10px;" title="Picked up at ${escapeAttr(locationLabel(r.hybridStop))}">📍${escapeHtml(locationLabel(r.hybridStop))}</span>` : '';
           const rOtherLoc = LOCATIONS.find(l=>l.key!==r.location);
-          return `<div class="rider-chip"><span class="rider-name">${escapeHtml(r.name)}</span>${r.phone ? `<span class="phone">${escapeHtml(r.phone)}</span>` : ''}${stopTag}${r.notes ? `<span class="note-tag" title="${escapeAttr(r.notes)}">📝</span>` : ''}${me.isAdmin ? `<span class="switch-campus-x" data-admin-note-day="${r.day}" data-admin-note-loc="${r.location}" data-admin-note-email="${r.email}" data-admin-note-name="${escapeAttr(r.name)}" data-admin-note-cur="${escapeAttr(r.notes||'')}" title="${r.notes ? 'Edit note' : 'Add note'}">✎</span>` : ''}${me.isAdmin ? moveSelectHtml(r, cars, car.email) : ''}${canRemove(r.email) ? `<span class="switch-campus-x" data-switch-day="${r.day}" data-switch-loc="${r.location}" data-switch-email="${r.email}" data-switch-to="${rOtherLoc.key}" title="Switch to ${rOtherLoc.label}">⇄</span>` : ''}${canRemove(r.email) ? `<span class="remove-x" data-remove-day="${r.day}" data-remove-loc="${r.location}" data-remove-role="${r.role}" data-remove-email="${r.email}">×</span>` : ''}</div>`;
+          return `<div class="rider-chip"><span class="rider-name">${escapeHtml(r.name)}</span>${(me.isAdmin && r.driverChoice && r.driverChoice===car.email) ? '<span class="pin-tag" title="Requested this driver">📌</span>' : ''}${r.phone ? `<span class="phone">${escapeHtml(r.phone)}</span>` : ''}${stopTag}${r.notes ? `<span class="note-tag" title="${escapeAttr(r.notes)}">📝</span>` : ''}${me.isAdmin ? `<span class="switch-campus-x" data-admin-note-day="${r.day}" data-admin-note-loc="${r.location}" data-admin-note-email="${r.email}" data-admin-note-name="${escapeAttr(r.name)}" data-admin-note-cur="${escapeAttr(r.notes||'')}" title="${r.notes ? 'Edit note' : 'Add note'}">✎</span>` : ''}${me.isAdmin ? moveSelectHtml(r, cars, car.email) : ''}${canRemove(r.email) ? `<span class="switch-campus-x" data-switch-day="${r.day}" data-switch-loc="${r.location}" data-switch-email="${r.email}" data-switch-to="${rOtherLoc.key}" title="Switch to ${rOtherLoc.label}">⇄</span>` : ''}${canRemove(r.email) ? `<span class="remove-x" data-remove-day="${r.day}" data-remove-loc="${r.location}" data-remove-role="${r.role}" data-remove-email="${r.email}">×</span>` : ''}</div>`;
         }).join('');
         const openSeats = seats - car.assigned.length;
         const reservedOpen = Math.min(Number(car.reservedSeats)||0, openSeats);
@@ -2679,7 +2679,7 @@ function render(){
       <div class="loc-subheading">${loc.subheading}${pickupTime ? ` — Car leaves at ${formatTime12h(pickupTime)}` : ''}</div>
       ${gaugeHtml}
       ${signupHtml}
-      <div class="section-label">Drivers</div>
+      <div class="section-label">Drivers${me.isAdmin ? ' <span style="text-transform:none;letter-spacing:0;font-weight:400;opacity:.75;">— 📌 = requested this car · Auto = placed automatically</span>' : ''}</div>
       ${carsHtml}
       ${waitingHtml}
     `;
