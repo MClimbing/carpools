@@ -319,6 +319,12 @@ input::placeholder,textarea::placeholder{color:var(--text-dim);opacity:1;}
 .admin-divider::before,.admin-divider::after{
   content:'';flex:1;height:1px;background:var(--line);
 }
+.ac-wrap{position:relative;flex:1 1 180px;min-width:0;}
+.ac-wrap input{width:100%;box-sizing:border-box;}
+.ac-list{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;z-index:20;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,.35);}
+.ac-item{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:9px 12px;background:none;border:0;color:var(--text);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;}
+.ac-item .u{color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:12px;}
+.ac-item.active,.ac-item:hover{background:var(--line);}
 .credit{text-align:center;color:var(--text-dim);font-size:12px;margin-top:32px;}
 .credit a{color:inherit;text-decoration:underline;text-underline-offset:2px;}
 .credit a:hover{color:var(--text);}
@@ -1273,10 +1279,65 @@ async function loadHybridDrivers(){
   hybridDriversLoaded = true;
   renderAdminPanel();
 }
+// Roster suggestions under a name box (replaces the browser's datalist dropdown).
+let acRoster = [];   // [{ email, name }] — set wherever the roster loads
+function rosterSuggest(box, multi, fillWith){
+  const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const list = mk('div', 'ac-list'); list.setAttribute('role', 'listbox'); list.hidden = true;
+  box.parentNode.appendChild(list); box.setAttribute('aria-autocomplete', 'list');
+  let items = [], idx = 0;
+  const uniq = r => r.email.split('@')[0];
+  const fillVal = r => fillWith ? fillWith(r) : uniq(r);
+  const part = () => {
+    const v = box.value;
+    if (!multi) return { start: 0, end: v.length, text: v.trim().toLowerCase() };
+    const c = box.selectionStart, start = v.lastIndexOf('\n', c - 1) + 1, nl = v.indexOf('\n', c);
+    const end = nl === -1 ? v.length : nl;
+    return { start: start, end: end, text: v.slice(start, end).trim().toLowerCase() };
+  };
+  const hide = () => { list.hidden = true; items = []; };
+  const show = () => {
+    const q = part().text;
+    if (!q){ hide(); return; }
+    const taken = multi ? box.value.toLowerCase().split(/[\n,;]+/).map(x => x.trim()) : [];
+    items = acRoster.filter(r => r.email && !taken.includes(uniq(r)) && !taken.includes(r.email) && uniq(r) !== q && r.email !== q && (r.name || '').toLowerCase() !== q &&
+      (uniq(r).includes(q) || r.email.includes(q) || (r.name || '').toLowerCase().includes(q))).slice(0, 6);
+    if (!items.length){ hide(); return; }
+    idx = 0; list.innerHTML = '';
+    items.forEach((r, i) => {
+      const b = mk('button', 'ac-item' + (i === 0 ? ' active' : '')); b.type = 'button'; b.setAttribute('role', 'option');
+      b.appendChild(mk('span', '', r.name || uniq(r))); b.appendChild(mk('span', 'u', uniq(r)));
+      b.addEventListener('mousedown', e => { e.preventDefault(); pick(i); });
+      list.appendChild(b);
+    });
+    list.hidden = false;
+  };
+  const pick = i => {
+    const r = items[i]; if (!r) return;
+    if (!multi){ box.value = fillVal(r); hide(); box.dispatchEvent(new Event('change')); box.dispatchEvent(new Event('blur')); return; }
+    const p = part(), v = box.value, after = v.slice(p.end);
+    const ins = fillVal(r) + (after.startsWith('\n') ? '' : '\n');
+    box.value = v.slice(0, p.start) + ins + after;
+    const pos = p.start + ins.length + (after.startsWith('\n') ? 1 : 0);
+    box.setSelectionRange(pos, pos); box.focus(); hide();
+  };
+  box.addEventListener('input', show);
+  box.addEventListener('focus', show);
+  box.addEventListener('blur', () => setTimeout(hide, 120));
+  box.addEventListener('keydown', e => {
+    if (list.hidden || !items.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+      e.preventDefault(); idx = (idx + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+      [...list.children].forEach((c, i) => c.classList.toggle('active', i === idx));
+    } else if (e.key === 'Enter' || e.key === 'Tab'){ e.preventDefault(); e.stopImmediatePropagation(); pick(idx); }
+    else if (e.key === 'Escape'){ hide(); }
+  }, true);
+}
 async function loadAllProfiles(){
   try{
     allProfiles = await callServer('listAllProfiles');
   }catch(e){ allProfiles = []; }
+  acRoster = allProfiles || [];
   allProfilesLoaded = true;
   renderAdminPanel();
 }
@@ -1395,16 +1456,10 @@ function renderAdminPanel(){
       <h3>Admin — add someone to this comp's manifest</h3>
       <div class="sub">Add or update a sign-up on someone else's behalf for ${escapeHtml(activeEvent.name)} — e.g. finalizing it by hand, or a late addition even while it's locked. If they've signed up before, their name/phone/car auto-fill from their saved profile; either way, what you enter here is saved back to their profile too.</div>
       <div class="admin-add">
-        <input type="text" id="addEventRosterEmail" placeholder="them@umich.edu" list="addEventRosterEmailList" autocomplete="off" />
-        <datalist id="addEventRosterEmailList">
-          ${(allProfiles||[]).map(p=>`<option value="${escapeAttr(p.name ? (p.email + ' (' + p.name + ')') : p.email)}"></option>`).join('')}
-        </datalist>
+        <div class="ac-wrap"><input type="text" id="addEventRosterEmail" placeholder="them@umich.edu" autocomplete="off" /></div>
       </div>
       <div class="admin-add">
-        <input type="text" id="addEventRosterName" placeholder="Full name" list="addEventRosterNameList" autocomplete="off" />
-        <datalist id="addEventRosterNameList">
-          ${(allProfiles||[]).map(p=>`<option value="${escapeAttr(p.name)}"></option>`).join('')}
-        </datalist>
+        <div class="ac-wrap"><input type="text" id="addEventRosterName" placeholder="Full name" autocomplete="off" /></div>
         <input type="tel" id="addEventRosterPhone" placeholder="(xxx) xxx-xxxx" />
       </div>
       <div class="admin-add">
@@ -1522,16 +1577,10 @@ function renderAdminPanel(){
       <h3>Admin — add someone to the manifest</h3>
       <div class="sub">Add or update a sign-up on someone else's behalf — e.g. finalizing the manifest by hand, or adding a late addition even while sign-ups are locked or restricted. If they've signed up before, their name/phone/car auto-fill from their saved profile; either way, what you enter here is saved back to their profile too.</div>
       <div class="admin-add">
-        <input type="text" id="addRosterEmail" placeholder="them@umich.edu" list="addRosterEmailList" autocomplete="off" />
-        <datalist id="addRosterEmailList">
-          ${(allProfiles||[]).map(p=>`<option value="${escapeAttr(p.name ? (p.email + ' (' + p.name + ')') : p.email)}"></option>`).join('')}
-        </datalist>
+        <div class="ac-wrap"><input type="text" id="addRosterEmail" placeholder="them@umich.edu" autocomplete="off" /></div>
       </div>
       <div class="admin-add">
-        <input type="text" id="addRosterName" placeholder="Full name" list="addRosterNameList" autocomplete="off" />
-        <datalist id="addRosterNameList">
-          ${(allProfiles||[]).map(p=>`<option value="${escapeAttr(p.name)}"></option>`).join('')}
-        </datalist>
+        <div class="ac-wrap"><input type="text" id="addRosterName" placeholder="Full name" autocomplete="off" /></div>
         <input type="tel" id="addRosterPhone" placeholder="(xxx) xxx-xxxx" />
       </div>
       <div class="admin-add">
@@ -2119,6 +2168,7 @@ function renderAdminPanel(){
     return (m ? m[0] : raw.trim()).toLowerCase();
   }
   const addRosterEmailInput = document.getElementById('addRosterEmail');
+  if(addRosterEmailInput) rosterSuggest(addRosterEmailInput, false, r=>r.email);
   if(addRosterEmailInput){
     addRosterEmailInput.addEventListener('blur', function(){
       const email = extractEmailToken(addRosterEmailInput.value);
@@ -2128,6 +2178,7 @@ function renderAdminPanel(){
     });
   }
   const addRosterNameInput = document.getElementById('addRosterName');
+  if(addRosterNameInput) rosterSuggest(addRosterNameInput, false, r=>r.name || r.email);
   if(addRosterNameInput){
     addRosterNameInput.addEventListener('blur', function(){
       const typed = addRosterNameInput.value.trim().toLowerCase();
@@ -2280,6 +2331,7 @@ function renderAdminPanel(){
   if(addEventRosterLocationSelect) addEventRosterLocationSelect.addEventListener('change', syncEventRosterDriverOptions);
   syncEventRosterDriverOptions();
   const addEventRosterEmailInput = document.getElementById('addEventRosterEmail');
+  if(addEventRosterEmailInput) rosterSuggest(addEventRosterEmailInput, false, r=>r.email);
   if(addEventRosterEmailInput){
     addEventRosterEmailInput.addEventListener('blur', function(){
       const email = extractEmailToken(addEventRosterEmailInput.value);
@@ -2289,6 +2341,7 @@ function renderAdminPanel(){
     });
   }
   const addEventRosterNameInput = document.getElementById('addEventRosterName');
+  if(addEventRosterNameInput) rosterSuggest(addEventRosterNameInput, false, r=>r.name || r.email);
   if(addEventRosterNameInput){
     addEventRosterNameInput.addEventListener('blur', function(){
       const typed = addEventRosterNameInput.value.trim().toLowerCase();
