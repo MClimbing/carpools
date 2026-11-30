@@ -1281,6 +1281,19 @@ async function loadHybridDrivers(){
 }
 // Roster suggestions under a name box (replaces the browser's datalist dropdown).
 let acRoster = [];   // [{ email, name }] — set wherever the roster loads
+let acRestrictedLoading = false;
+// Who can be suggested: everyone, or — while restricted roster mode is on — only people on the restricted roster.
+function acSource(){
+  if(me && me.restrictedMode){
+    if(!restrictedListLoaded){
+      if(!acRestrictedLoading){ acRestrictedLoading = true; loadRestrictedList().finally(()=>{ acRestrictedLoading = false; }); }
+      return [];
+    }
+    const byEmail = {}; acRoster.forEach(p=>{ byEmail[p.email] = p; });
+    return restrictedList.map(p=>({ email: p.email, name: p.name || (byEmail[p.email] || {}).name || '' }));
+  }
+  return acRoster;
+}
 function rosterSuggest(box, multi, fillWith){
   const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const list = mk('div', 'ac-list'); list.setAttribute('role', 'listbox'); list.hidden = true;
@@ -1300,7 +1313,7 @@ function rosterSuggest(box, multi, fillWith){
     const q = part().text;
     if (!q){ hide(); return; }
     const taken = multi ? box.value.toLowerCase().split(/[\n,;]+/).map(x => x.trim()) : [];
-    items = acRoster.filter(r => r.email && !taken.includes(uniq(r)) && !taken.includes(r.email) && uniq(r) !== q && r.email !== q && (r.name || '').toLowerCase() !== q &&
+    items = acSource().filter(r => r.email && !taken.includes(uniq(r)) && !taken.includes(r.email) && uniq(r) !== q && r.email !== q && (r.name || '').toLowerCase() !== q &&
       (uniq(r).includes(q) || r.email.includes(q) || (r.name || '').toLowerCase().includes(q))).slice(0, 6);
     if (!items.length){ hide(); return; }
     idx = 0; list.innerHTML = '';
